@@ -1,0 +1,308 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{outputs/}}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlength{\parskip}{2pt}
+\setlength{\parindent}{0pt}
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.5em}{}
+
+\definecolor{codebg}{RGB}{246,246,243}
+\definecolor{codekw}{RGB}{40,80,140}
+\definecolor{codecm}{RGB}{110,110,105}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  keywordstyle=\color{codekw}\bfseries,
+  commentstyle=\color{codecm}\itshape,
+  language=Python,
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  rulecolor=\color{gray!40},
+  framesep=3pt,
+  xleftmargin=4pt,
+  aboveskip=4pt,
+  belowskip=4pt
+}
+
+\title{\vspace{-1.2cm}\large Classifier Visualisation on Iris:\\ what two models actually decide}
+\author{Zhang Qi \quad 2025044013}
+\date{}
+
+\begin{document}
+\maketitle
+\vspace{-0.7cm}
+
+\begin{abstract}
+\noindent
+Two classifiers are fitted to the same two petal measurements of the Iris data and
+their decisions are drawn rather than reported: class regions, per-species
+probabilities, a three-dimensional decision plane and a probability volume. The
+figures show that the two models differ less in accuracy than in the \emph{shape}
+of the boundary they are willing to draw, and that the apparent four-point gap on
+the held-out set is two flowers on a 45-flower sample.
+\end{abstract}
+
+\section{Setup and evaluation protocol}
+
+The data are the 150 Iris flowers of \texttt{scikit-learn}, described by petal
+length $x_3$ and petal width $x_4$ in centimetres. A stratified 70/30 split with
+\texttt{random\_state=42} gives 105 training and 45 validation flowers. The
+standardiser is fitted on the 105 training rows only and then applied unchanged to
+the validation rows and to every probe coordinate, so no held-out measurement
+influences the scaling. All figures share one probe grid of $160\times120$ points
+covering $x_3\in[0.6,7.3]$ and $x_4\in[-0.1,2.8]$~cm; keeping the grid, the axes
+and the limits identical is what makes the two models comparable at all.
+
+Two classifiers are used: logistic regression (\texttt{max\_iter=500}) and a
+random forest of 100 trees. A \emph{separate} binary model is fitted for
+Tasks~\#2--\#4 on the 100 non-setosa flowers, using sepal width $x_2$, petal
+length $x_3$ and petal width $x_4$ in \textbf{raw centimetres} (no
+standardisation), which is why its boundary can be solved directly from
+\texttt{coef\_}.
+
+\section{Task \#1: two classifiers in the petal plane}
+
+\subsection{Predicted regions}
+Figure~\ref{fig:regions} places the measured species on top of the predicted
+regions. Both panels use the same axes, the same 45 held-out flowers and the same
+colour code: pale blue, orange and green for setosa, versicolor and virginica,
+with the measured flowers drawn in saturated versions of the same three colours.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.48\linewidth}
+  \includegraphics[width=\linewidth]{logistic_regions.png}
+  \caption{Logistic regression, $41/45=91.1\%$.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.48\linewidth}
+  \includegraphics[width=\linewidth]{forest_regions.png}
+  \caption{Random forest, $43/45=95.6\%$.}
+\end{subfigure}
+\caption{Predicted class regions (background) against measured species (dots), one
+panel per classifier. Axes are petal length $x_3$ and petal width $x_4$ in cm.}
+\label{fig:regions}
+\end{figure}
+
+The two panels answer the same question with visibly different geometry. The
+logistic boundary is two oblique straight lines, because the model can only place
+a linear function in the plane. The forest boundary is a staircase of vertical and
+horizontal segments, because a tree can only ask questions of the form
+``$x_3<2.45$?''. Neither shape is more faithful to the data; each is the shape its
+hypothesis class permits.
+
+One detail is worth keeping: in the lower-right corner of the forest panel
+($x_3>5$, $x_4<0.6$) the background is setosa blue although no flower is measured
+there. This is not a plotting error. A forest returns the majority class of
+whichever leaf a query falls into, and outside the region covered by training data
+that leaf carries no information; the logistic panel instead extends its plane by
+arithmetic. High accuracy therefore does not imply sensible behaviour off the data.
+
+\subsection{Probability maps}
+Figure~\ref{fig:probs} shows one panel per species. All six panels share eleven
+contour levels spanning exactly $0$--$1$, so a colour means the same probability
+in every panel; without that shared scale each panel would silently rescale to its
+own range and the comparison would be meaningless.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.86\linewidth}
+  \includegraphics[width=\linewidth]{logistic_probabilities.png}
+  \caption{Logistic regression: smooth, continuous fields.}
+\end{subfigure}
+
+\vspace{2pt}
+\begin{subfigure}{0.86\linewidth}
+  \includegraphics[width=\linewidth]{forest_probabilities.png}
+  \caption{Random forest: quantised, block-shaped fields.}
+\end{subfigure}
+\caption{Per-species probability $P(\text{species}\mid x_3,x_4)$ on a common
+$0$--$1$ scale. Titles name the species of each panel.}
+\label{fig:probs}
+\end{figure}
+
+The logistic panels are continuous: moving a probe by a millimetre moves the
+probability by a correspondingly small amount, and the versicolor panel peaks near
+$0.9$ rather than $1.0$ because the three softmax outputs compete for the same
+unit of mass. The forest panels are quantised into rectangles, and their values
+cluster on a few fractions, because the probability is literally the proportion of
+trees voting for a class. ``Probability'' therefore means different things in the
+two rows: model confidence in the first, an internal vote share in the second.
+
+\begin{lstlisting}
+# Task #1, one panel per species, common 0-1 scale
+levels = np.linspace(0, 1, 11)               # fixed scale, not per-panel min/max
+for k, name in enumerate(class_names):
+    p = probabilities[..., k]                # last axis holds the three classes
+    im = axes[k].contourf(xx, yy, p, levels=levels, cmap="viridis")
+    axes[k].figure.colorbar(im, ax=axes[k])
+\end{lstlisting}
+
+\subsection{Where the models fail}
+The two species that matter overlap around $x_3\approx5.0$~cm and
+$x_4\approx1.6$~cm: several versicolor flowers have petals as long and as wide as
+small virginica flowers. No straight line and no staircase separates them cleanly,
+and the four logistic errors visible in Figure~\ref{fig:regions}(a) all sit in that
+band. The error is a property of the measurements, not of the fit, which is why
+both models plateau below $100\%$ on held-out data while the binary model in
+Task~\#2, trained on the same overlap, still misclassifies three of its hundred
+flowers.
+
+\section{Task \#2: the boundary is a plane}
+
+For the binary model the score is
+\begin{equation}
+s = w_2x_2 + w_3x_3 + w_4x_4 + b,
+\qquad
+P(\text{virginica}\mid \mathbf{x}) = \sigma(s),
+\end{equation}
+with $w_2=-0.607$, $w_3=2.795$, $w_4=2.437$ and $b=-15.980$ (all in cm). A tie
+between the species means $P=0.5$, i.e.\ $s=0$, and every point satisfying one
+linear equation lies on one plane. Solving for the vertical axis,
+\begin{equation}
+x_4 = -\frac{w_2x_2 + w_3x_3 + b}{w_4},
+\end{equation}
+turns the plane into a surface that \texttt{plot\_surface} can draw.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.70\linewidth]{boundary_3d.png}
+\caption{The 100 non-setosa flowers in $(x_2,x_3,x_4)$ and the plane where
+$P(\text{virginica})=0.5$. Axes in cm; orange = versicolor, green = virginica.}
+\label{fig:plane}
+\end{figure}
+
+Solved over the full $(x_2,x_3)$ rectangle the plane reaches $x_4=-0.86$ and
+$+6.51$~cm, far outside the observed $1.0$--$2.5$~cm range. Drawn uncropped it
+would stretch the vertical axis by a factor of five and flatten all hundred
+flowers onto a line, so the surface is masked to the observed range. The plane
+shown in Figure~\ref{fig:plane} is therefore the part of the boundary that lies
+inside the data, and the model assigns $97$ of its $100$ training flowers
+correctly: the three remaining errors are visible as orange dots above the plane.
+
+The four lines that turn the fitted coefficients into that surface are these.
+
+\begin{lstlisting}
+w2, w3, w4 = model.coef_[0]                  # raw centimetres, no standardisation
+b = model.intercept_[0]
+g4 = -(w2 * g2 + w3 * g3 + b) / w4            # solve s = 0 for x4
+g4 = np.ma.masked_outside(g4, 0.8, 2.7)       # keep only the part inside the data
+ax.plot_surface(g2, g3, g4, color="#9a9a92", alpha=0.35, linewidth=0)
+\end{lstlisting}
+
+\section{Task \#3: probability throughout the volume}
+
+A lattice of $11\times15\times11=1815$ probes is pushed through
+\texttt{predict\_proba}. The binary model exposes \texttt{classes\_}$=[1,2]$, so
+virginica is column~\textbf{1} --- in the three-class problem of Task~\#1 the same
+species was column~2, and reading the wrong column is the single easiest way to
+produce a plausible but wrong figure. Colour is again fixed to $0$--$1$.
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.47\linewidth}
+  \includegraphics[width=\linewidth]{probability_3d.png}
+  \caption{Probability volume, 1815 probes.}
+\end{subfigure}\hfill
+\begin{subfigure}{0.47\linewidth}
+  \includegraphics[width=\linewidth]{boundary_probability_3d.png}
+  \caption{Task \#4: the same volume with the $0.5$ plane.}
+\end{subfigure}
+\caption{Colour encodes $P(\text{virginica}\mid x_2,x_3,x_4)$ on a fixed $0$--$1$
+scale; open circles mark the 100 measured flowers.}
+\label{fig:volume}
+\end{figure}
+
+Blue occupies the small-petal side and red the large-petal side, with a pale band
+between them. That band is not decoration: it is exactly where the probability
+crosses $0.5$, and it coincides with the plane of Figure~\ref{fig:plane}. The
+volume and the surface are two renderings of one object --- a scalar field and one
+of its level sets. Building the lattice and reading the correct column takes four
+lines.
+
+\begin{lstlisting}
+xs = [np.linspace(X[:, i].min(), X[:, i].max(), n) for i, n in enumerate((11, 15, 11))]
+G = np.meshgrid(*xs, indexing="ij")
+probes = np.c_[G[0].ravel(), G[1].ravel(), G[2].ravel()]     # (1815, 3)
+q = model.predict_proba(probes)[:, 1]      # classes_ = [1, 2]: virginica is column 1
+\end{lstlisting}
+
+\section{Task \#4: boundary and probability in one view}
+
+The extension overlays the two previous figures in a single set of axes
+(Figure~\ref{fig:volume}b). The plane is kept, a \emph{sparser} $8\times10\times8$
+probe lattice is coloured by $P(\text{virginica})$, and measured flowers are drawn
+as open circles. Density was reduced deliberately: at the 1815-probe density of
+Task~\#3 the opaque cloud hides the plane and the figure stops answering the
+question it was built for.
+
+What the overlay makes visible is the identity between the two languages. A probe
+is grey-white when $q\approx0.5$, and those probes lie on the grey surface; probes
+far from the surface are saturated red or blue. So ``close to the decision
+boundary'' and ``the classifier is unsure'' are the same statement, which neither
+figure states on its own. The overlay itself is three lines on top of the two
+previous functions.
+
+\begin{lstlisting}
+ax.plot_surface(g2, g3, g4, color="#7f7f76", alpha=0.38, linewidth=0)   # the 0.5 plane
+sc = ax.scatter(probes[:,0], probes[:,1], probes[:,2], c=q, cmap="coolwarm",
+                vmin=0, vmax=1, s=16, alpha=0.65, depthshade=False, linewidths=0)
+\end{lstlisting}
+
+\section{Discussion and limitations}
+
+\textbf{Shape comes from the hypothesis, not the data.} The linear model cannot
+produce a staircase and the forest cannot produce a straight line. Reporting
+$91.1\%$ against $95.6\%$ without the figures would hide that difference entirely,
+because both numbers are computed from the same 45 flowers.
+
+\textbf{The gap is two flowers.} The held-out set has 45 flowers, so one flower is
+$2.2$ percentage points and the $4.5$-point gap is two specimens. A 5-fold
+stratified cross-validation over all 150 flowers gives $0.960\pm0.013$ for logistic
+regression and $0.947\pm0.040$ for the forest: the ranking reverses, and the forest
+is three times less stable across folds. The single split is reported because the
+assignment specifies it, not because it settles the comparison.
+
+\textbf{Resolution is finite.} The supplied grid has a step of about $0.04$~cm, so
+every boundary in Figure~\ref{fig:regions} is a staircase at that scale. The
+visible raggedness is a property of the grid, not of the models.
+
+\textbf{The 3D model is trained on all its data.} All 100 non-setosa flowers are
+used to fit the binary model, so the $97/100$ above is a training figure and says
+nothing about generalisation; Tasks~\#2--\#3 are geometric illustrations, not
+evidence of accuracy. Only Task~\#1 reports a held-out score.
+
+\section{Contribution}
+
+I wrote the five plotting functions in \texttt{tasks.py}
+(\texttt{plot\_regions}, \texttt{plot\_probabilities}, \texttt{plot\_boundary\_3d},
+\texttt{plot\_probability\_3d}, \texttt{plot\_boundary\_with\_probes}), chose the
+overlay extension for Task~\#4 over the saved-state replay, and registered it as an
+extra job in \texttt{main.py}. Within the plotting functions my own decisions were
+the discrete colour maps and explicit contour levels, the fixed $0$--$1$ scale,
+the cropping of the boundary plane to the observed petal-width range, the probe
+densities, and the view angles that keep the plane visible behind the point cloud.
+The data pipeline, the split and the fitted models are the supplied ones and were
+not modified. \texttt{README.md} documents the reproduction steps and the
+\texttt{--completed} check; \texttt{draw\_frame} remains the unused optional hook
+and is marked as such.
+
+\section{Code and data}
+The complete implementation, the seven generated figures and the sources of this
+report are available at \url{https://github.com/QI-607/project2}.
+
+\end{document}

@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# LaTeX build products
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Overleaf upload bundles
+overleaf_*.zip
+
+# local-only files
+task-sources/
+report_zh.*
+run.bat
+run_check.bat
+README_assignment.md
+overleaf_en/
+overleaf_zh/
